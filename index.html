@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Commander — Atomic Bakery</title>
+  <title>Commander - Atomic Bakery</title>
   <style>
     :root {
       --bg: #f6f3ee;
@@ -118,10 +118,19 @@
       gap: 12px;
     }
 
+    .prod-img {
+      width: 48px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: 10px;
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+    }
+
     .prod-ico {
       font-size: 24px;
-      width: 40px;
-      height: 40px;
+      width: 48px;
+      height: 48px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -272,6 +281,10 @@
       return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     }
 
+    function escapeAttr(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    }
+
     function getCatIcon(cat) {
       return (cat && cat.icone) ? cat.icone : '🍰';
     }
@@ -376,7 +389,7 @@
       currentCat = cat || { id: catId, nom: 'Produits', icone: '🍰' };
       currentSubCat = subCat || null;
 
-      const title = currentSubCat ? `${currentCat.nom} — ${currentSubCat}` : currentCat.nom;
+      const title = currentSubCat ? `${currentCat.nom} - ${currentSubCat}` : currentCat.nom;
       updateHeader(title, true);
 
       const list = (DATA.produits || []).filter(p => {
@@ -410,11 +423,16 @@
 
     function renderProdRow(p, ico) {
       const qty = CART[p.id] || 0;
+      const imgSrc = String(p.image || '').trim();
+      const cleanSrc = imgSrc.replace(/^\.?\//, '');
+      const mediaHtml = imgSrc
+        ? `<img src="./${escapeAttr(cleanSrc)}" alt="${escapeAttr(p.nom)}" class="prod-img" onerror="this.outerHTML='<div class=\\'prod-ico\\'>${escapeJs(ico)}</div>';" />`
+        : `<div class="prod-ico">${ico}</div>`;
 
       return `
         <div class="prod-card">
           <div class="prod-left">
-            <div class="prod-ico">${ico}</div>
+            ${mediaHtml}
             <div>
               <div class="prod-name">${p.nom}</div>
             </div>
