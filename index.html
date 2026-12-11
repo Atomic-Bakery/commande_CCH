@@ -135,12 +135,6 @@
       font-size: 15px;
     }
 
-    .prod-price {
-      color: var(--muted);
-      font-size: 13px;
-      margin-top: 2px;
-    }
-
     .qty-box {
       display: flex;
       align-items: center;
@@ -270,8 +264,24 @@
 
     let DATA = { categories: [], produits: [] };
     let CART = {}; // { prodId: qty }
-    let currentView = 'cats'; // 'cats' | 'prods' | 'cart'
+    let currentView = 'cats'; // 'cats' | 'subcats' | 'prods' | 'cart'
     let currentCat = null;
+    let currentSubCat = null;
+
+    function escapeJs(str) {
+      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    function getCatIcon(cat) {
+      return (cat && cat.icone) ? cat.icone : '🍰';
+    }
+
+    function getSubIcon(cat, subName) {
+      if (cat && cat.subIcons && cat.subIcons[subName] && cat.subIcons[subName].icone) {
+        return cat.subIcons[subName].icone;
+      }
+      return getCatIcon(cat);
+    }
 
     async function init() {
       try {
@@ -298,23 +308,12 @@
       return Object.values(CART).reduce((sum, q) => sum + (q > 0 ? q : 0), 0);
     }
 
-    function getTotalPrice() {
-      return Object.entries(CART).reduce((sum, [id, qty]) => {
-        if (!qty || qty <= 0) return sum;
-        const prod = (DATA.produits || []).find(p => String(p.id) === String(id));
-        const price = prod && prod.prix ? Number(prod.prix) : 0;
-        return sum + price * qty;
-      }, 0);
-    }
-
     function updateBottomBar() {
       const total = getTotalItems();
       const bar = document.getElementById('bottomBar');
       const btn = document.getElementById('openCartBtn');
       if (total > 0 && currentView !== 'cart') {
-        const totalPrice = getTotalPrice();
-        const priceTxt = totalPrice > 0 ? ` — ${totalPrice.toFixed(2).replace('.', ',')} €` : '';
-        btn.textContent = `Voir ma commande (${total})${priceTxt}`;
+        btn.textContent = `Voir ma commande (${total})`;
         bar.style.display = 'block';
       } else {
         bar.style.display = 'none';
@@ -324,13 +323,15 @@
     function showCats() {
       currentView = 'cats';
       currentCat = null;
+      currentSubCat = null;
       updateHeader('🧁 Commander', false);
       const cats = DATA.categories || [];
+
       document.getElementById('main').innerHTML = `
         <div class="grid-cats">
           ${cats.map(cat => `
-            <div class="cat-card" onclick="showProds('${String(cat.id).replace(/'/g, "\\'")}')">
-              <div class="cat-ico">${cat.icone || '🍽️'}</div>
+            <div class="cat-card" onclick="onSelectCat('${escapeJs(cat.id)}')">
+              <div class="cat-ico">${getCatIcon(cat)}</div>
               <div class="cat-name">${cat.nom}</div>
             </div>
           `).join('')}
@@ -339,37 +340,89 @@
       updateBottomBar();
     }
 
-    function showProds(catId) {
-      currentView = 'prods';
+    function onSelectCat(catId) {
       const cat = (DATA.categories || []).find(c => String(c.id) === String(catId));
-      currentCat = cat || { id: catId, nom: 'Produits', icone: '🍽️' };
-      updateHeader(currentCat.nom, true);
+      if (!cat) return;
 
-      const list = (DATA.produits || []).filter(p => String(p.categorie_id) === String(catId));
+      if (cat.hasSubcategories && Array.isArray(cat.subcategories) && cat.subcategories.length > 0) {
+        showSubCats(cat);
+      } else {
+        showProds(catId, null);
+      }
+    }
+
+    function showSubCats(cat) {
+      currentView = 'subcats';
+      currentCat = cat;
+      currentSubCat = null;
+      updateHeader(cat.nom, true);
+
       document.getElementById('main').innerHTML = `
-        <div class="prod-list">
-          ${list.map(p => renderProdRow(p, currentCat)).join('')}
+        <div class="grid-cats">
+          ${cat.subcategories.map(sub => `
+            <div class="cat-card" onclick="showProds('${escapeJs(cat.id)}', '${escapeJs(sub)}')">
+              <div class="cat-ico">${getSubIcon(cat, sub)}</div>
+              <div class="cat-name">${sub}</div>
+            </div>
+          `).join('')}
         </div>
       `;
       updateBottomBar();
     }
 
-    function renderProdRow(p, cat) {
+    function showProds(catId, subCat) {
+      currentView = 'prods';
+      const cat = (DATA.categories || []).find(c => String(c.id) === String(catId));
+      currentCat = cat || { id: catId, nom: 'Produits', icone: '🍰' };
+      currentSubCat = subCat || null;
+
+      const title = currentSubCat ? `${currentCat.nom} — ${currentSubCat}` : currentCat.nom;
+      updateHeader(title, true);
+
+      const list = (DATA.produits || []).filter(p => {
+        const sameCat = String(p.categorie || p.categorie_id || '') === String(catId);
+        if (!sameCat) return false;
+        if (currentSubCat) {
+          return String(p.sousCategorie || '').trim() === String(currentSubCat).trim();
+        }
+        return true;
+      });
+
+      if (list.length === 0) {
+        document.getElementById('main').innerHTML = `
+          <div class="field-group" style="text-align:center;">
+            <p>Aucun produit disponible dans cette sélection.</p>
+            <button class="btn btn-secondary" onclick="showCats()">Retour aux catégories</button>
+          </div>
+        `;
+        updateBottomBar();
+        return;
+      }
+
+      const ico = currentSubCat ? getSubIcon(currentCat, currentSubCat) : getCatIcon(currentCat);
+      document.getElementById('main').innerHTML = `
+        <div class="prod-list">
+          ${list.map(p => renderProdRow(p, ico)).join('')}
+        </div>
+      `;
+      updateBottomBar();
+    }
+
+    function renderProdRow(p, ico) {
       const qty = CART[p.id] || 0;
-      const priceHtml = p.prix ? `<div class="prod-price">${Number(p.prix).toFixed(2).replace('.', ',')} €</div>` : '';
+
       return `
         <div class="prod-card">
           <div class="prod-left">
-            <div class="prod-ico">${(cat && cat.icone) || '🍽️'}</div>
+            <div class="prod-ico">${ico}</div>
             <div>
               <div class="prod-name">${p.nom}</div>
-              ${priceHtml}
             </div>
           </div>
           <div class="qty-box">
-            <button type="button" onclick="setQty('${String(p.id).replace(/'/g, "\\'")}', -1)">−</button>
+            <button type="button" onclick="setQty('${escapeJs(p.id)}', -1)">−</button>
             <span id="q_${p.id}">${qty}</span>
-            <button type="button" onclick="setQty('${String(p.id).replace(/'/g, "\\'")}', 1)">+</button>
+            <button type="button" onclick="setQty('${escapeJs(p.id)}', 1)">+</button>
           </div>
         </div>
       `;
@@ -406,23 +459,18 @@
       const itemsHtml = entries.map(([id, qty]) => {
         const prod = (DATA.produits || []).find(p => String(p.id) === String(id));
         const nom = prod ? prod.nom : id;
-        const linePrice = prod && prod.prix ? ` — ${(Number(prod.prix) * qty).toFixed(2).replace('.', ',')} €` : '';
+        const subInfo = prod && prod.sousCategorie ? ` (${prod.sousCategorie})` : '';
         return `
           <div class="cart-item">
-            <span><strong>${qty}×</strong> ${nom}${linePrice}</span>
+            <span><strong>${qty}×</strong> ${nom}${subInfo}</span>
           </div>
         `;
       }).join('');
 
       const today = new Date().toISOString().split('T')[0];
-      const totalPrice = getTotalPrice();
-      const totalHtml = totalPrice > 0
-        ? `<p style="font-weight:700; text-align:right; margin:10px 0;">Total estimé : ${totalPrice.toFixed(2).replace('.', ',')} €</p>`
-        : '';
 
       document.getElementById('main').innerHTML = `
         <div>${itemsHtml}</div>
-        ${totalHtml}
 
         <div class="field-group">
           <label for="deliveryDate">📅 Date de livraison souhaitée</label>
@@ -440,12 +488,20 @@
 
     function goBack() {
       if (currentView === 'cart') {
-        if (currentCat) {
-          showProds(currentCat.id);
+        if (currentCat && currentSubCat) {
+          showProds(currentCat.id, currentSubCat);
+        } else if (currentCat) {
+          showProds(currentCat.id, null);
         } else {
           showCats();
         }
       } else if (currentView === 'prods') {
+        if (currentCat && currentCat.hasSubcategories) {
+          showSubCats(currentCat);
+        } else {
+          showCats();
+        }
+      } else if (currentView === 'subcats') {
         showCats();
       }
     }
@@ -460,8 +516,8 @@
         .map(([id, qty]) => {
           const prod = (DATA.produits || []).find(p => String(p.id) === String(id));
           const nom = prod ? prod.nom : id;
-          const prix = prod && prod.prix ? ` (${Number(prod.prix).toFixed(2).replace('.', ',')} €)` : '';
-          return `• ${qty}× ${nom}${prix}`;
+          const subInfo = prod && prod.sousCategorie ? ` [${prod.sousCategorie}]` : '';
+          return `• ${qty}× ${nom}${subInfo}`;
         });
 
       if (items.length === 0) {
@@ -478,13 +534,8 @@
           })
         : 'Non précisée';
 
-      const totalPrice = getTotalPrice();
-      const totalLine = totalPrice > 0
-        ? `\n💰 Total estimé : ${totalPrice.toFixed(2).replace('.', ',')} €`
-        : '';
-
       const msg =
-        `📅 Livraison souhaitée : ${formattedDate}${totalLine}\n\n` +
+        `📅 Livraison souhaitée : ${formattedDate}\n\n` +
         `🛒 Détail de la commande :\n${items.join('\n')}`;
 
       if (btn) btn.disabled = true;
@@ -506,6 +557,7 @@
 
         CART = {};
         currentCat = null;
+        currentSubCat = null;
         updateHeader('🧁 Commande envoyée', false);
         updateBottomBar();
         document.getElementById('main').innerHTML = `
