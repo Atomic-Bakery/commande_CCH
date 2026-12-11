@@ -211,6 +211,7 @@
   </div>
 
   <script>
+    const SOURCE_PAGE = 'commande_cch';
     const NTFY_TOPIC = 'cmd_atomic_bakery_8f3k92';
 
     let DATA = { categories: [], produits: [] };
@@ -495,6 +496,7 @@
         : 'Non précisée';
 
       const msg =
+        `📍 Page : ${SOURCE_PAGE}\n` +
         `📅 Livraison souhaitée : ${formattedDate}\n\n` +
         `🛒 Détail de la commande :\n${items.join('\n')}`;
 
@@ -504,7 +506,7 @@
         const res = await fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
           method: 'POST',
           headers: {
-            'Title': `Nouvelle commande - ${formattedDate}`,
+            'Title': `Nouvelle commande (${SOURCE_PAGE}) - ${formattedDate}`,
             'Priority': '4',
             'Tags': 'calendar,shopping_cart'
           },
